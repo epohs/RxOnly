@@ -285,7 +285,7 @@
       popup_row("Hops away", node.hops_away) +
       "</table>" +
       "<p class=\"node-popup-link\"><a href=\"" + osm + "\" target=\"_blank\" " +
-      "rel=\"noopener noreferrer\">Open in OpenStreetMap</a></p>";
+      "rel=\"noopener noreferrer\">View in OpenStreetMap</a></p>";
   }
 
 
