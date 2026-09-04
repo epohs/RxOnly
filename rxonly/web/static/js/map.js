@@ -169,8 +169,213 @@
 
 
   /* ------------------------------------------
+     Markers
+     ------------------------------------------ */
+
+  /* A node's colour is its node number, and that is the official apps' rule rather
+     than one invented here: Android paints `Color(nodeNum | 0xFF000000)` and iOS the
+     same bytes, so the low 24 bits of the number are the RGB. The id in the archive
+     is the number in hex with a "!" in front, which makes the colour its last six
+     characters and means a reader who knows a node from their phone sees the same
+     circle here. Text is black or white by the relative luminance of that colour,
+     which is also what the apps do, and is why a dark node reads as well as a
+     bright one. */
+  function node_colour(node_id) {
+    var hex = String(node_id || "").replace(/^!/, "").slice(-6);
+
+    if (!/^[0-9a-f]{6}$/i.test(hex)) {
+      return { background: "#888888", text: "#000000" };
+    }
+
+    var r = parseInt(hex.slice(0, 2), 16);
+    var g = parseInt(hex.slice(2, 4), 16);
+    var b = parseInt(hex.slice(4, 6), 16);
+
+    // sRGB relative luminance, the WCAG form. 0.5 is where the apps switch too.
+    function channel(v) {
+      v = v / 255;
+      return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    }
+    var luminance = 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+
+    return {
+      background: "#" + hex,
+      text: luminance > 0.5 ? "#000000" : "#ffffff",
+    };
+  }
+
+
+  /* What goes in the circle. The short name is what the mesh gave the node and is
+     four characters at most; a node with only a long name gets the last four of its
+     id, which is what Meshtastic itself uses as a default short name. */
+  function marker_label(node) {
+    if (node.short_name) {
+      return node.short_name;
+    }
+    return String(node.node_id || "").replace(/^!/, "").slice(-4);
+  }
+
+
+  var MARKER_SIZE = 36;
+
+
+  /* One Leaflet marker for one node. The icon is a divIcon so that the circle is
+     CSS and the label is text, rather than an image per node -- there are 173 of
+     them and three colours' worth of PNGs would not do. Colours are inline through
+     the CSSOM rather than a class per node because there is one per node: `style`
+     properties set from script are not inline styles for the policy's purposes,
+     the same mechanism Leaflet itself positions everything with. */
+  function build_marker(L, node) {
+    var colours = node_colour(node.node_id);
+
+    var icon = L.divIcon({
+      className: "node-marker",
+      iconSize: [MARKER_SIZE, MARKER_SIZE],
+      html: "",
+    });
+
+    var marker = L.marker([node.latitude, node.longitude], {
+      icon: icon,
+      title: node.long_name || node.short_name || node.node_id,
+      keyboard: true,
+    });
+
+    marker.on("add", function() {
+      var element = marker.getElement();
+      if (!element) return;
+      element.textContent = marker_label(node);
+      element.style.backgroundColor = colours.background;
+      element.style.color = colours.text;
+    });
+
+    marker.rx_node = node;
+    return marker;
+  }
+
+
+  /* ------------------------------------------
+     The popup, on a node's own map
+     ------------------------------------------ */
+
+  function popup_row(label, value) {
+    if (value == null || value === "") {
+      return "";
+    }
+    return "<tr><th scope=\"row\">" + R.escape_html(label) + "</th><td>" +
+      R.escape_html(String(value)) + "</td></tr>";
+  }
+
+
+  /* The eight fields the detail page shows first, and then the way out to
+     OpenStreetMap that "View on map" used to be. Built as a string because that is
+     what bindPopup takes; every value passes through escape_html, since a long name
+     is text the mesh sent and is not trusted to be inert. */
+  function popup_html(node) {
+    var osm = "https://www.openstreetmap.org/?mlat=" + encodeURIComponent(node.latitude) +
+      "&mlon=" + encodeURIComponent(node.longitude) + "#map=15";
+
+    return "<table class=\"node-popup\">" +
+      popup_row("Name", node.long_name) +
+      popup_row("Short name", node.short_name) +
+      popup_row("Node ID", node.node_id) +
+      popup_row("Hardware", node.hardware) +
+      popup_row("Role", node.role) +
+      popup_row("First seen", R.format_timestamp(node.first_seen)) +
+      popup_row("Last seen", R.format_timestamp(node.last_seen)) +
+      popup_row("Hops away", node.hops_away) +
+      "</table>" +
+      "<p class=\"node-popup-link\"><a href=\"" + osm + "\" target=\"_blank\" " +
+      "rel=\"noopener noreferrer\">Open in OpenStreetMap</a></p>";
+  }
+
+
+  /* ------------------------------------------
      The whole map
      ------------------------------------------ */
+
+  function map_nodes_url() {
+    return dom_elements.body.dataset.apiMapNodesUrl || "/api/map/nodes";
+  }
+
+
+  /* The one snapshot the map draws from. Fetched on every open rather than kept,
+     because the map does not poll and a reader who leaves and comes back an hour
+     later would otherwise see the mesh as it was an hour ago with no sign of it. It
+     is 40 KB and the endpoint is cheap. */
+  async function fetch_map_nodes() {
+    var response = await fetch(map_nodes_url());
+    var payload = await response.json();
+    if (!response.ok) {
+      throw new Error(payload.error || "Could not load the map's nodes");
+    }
+    return payload;
+  }
+
+
+  // The clustered layer on the whole map. Rebuilt from `all_nodes` whenever the
+  // filter changes; the plugin owns everything about how the markers gather and
+  // split, and this file owns only which markers are in it.
+  var cluster_layer = null;
+  var all_nodes = [];
+
+
+  /* Cluster bubbles are a divIcon too, and only the count and a size class come
+     from here: the plugin decides when to cluster, what a cluster contains and how
+     it splits, and animates all of it. Three sizes rather than a continuous scale
+     because the eye reads "a few", "some" and "many" and nothing finer. */
+  function cluster_icon(L, cluster) {
+    var count = cluster.getChildCount();
+    var size = count < 10 ? "small" : count < 50 ? "medium" : "large";
+
+    return L.divIcon({
+      html: "<span>" + count + "</span>",
+      className: "node-cluster node-cluster-" + size,
+      iconSize: null,
+    });
+  }
+
+
+  function build_cluster_layer(L) {
+    return L.markerClusterGroup({
+      iconCreateFunction: function(cluster) { return cluster_icon(L, cluster); },
+      // Nodes on this mesh share exact coordinates in their dozens -- Meshtastic
+      // rounds positions on a channel, so six nodes on one point is ordinary. At
+      // the maximum zoom nothing can separate them but this, which fans them out
+      // on legs so that each is still a thing that can be clicked.
+      spiderfyOnMaxZoom: true,
+      showCoverageOnHover: false,
+      zoomToBoundsOnClick: true,
+      maxClusterRadius: 60,
+    });
+  }
+
+
+  /* Every marker on the whole map leaves the map: the node's detail page is where
+     the rest of what the archive knows lives, and a popup here would be a second,
+     smaller copy of it. */
+  function on_full_map_marker_click(event) {
+    var node = event.target.rx_node;
+    if (node) {
+      location.hash = "node/" + node.node_id;
+    }
+  }
+
+
+  /* Puts `nodes` on the whole map and nothing else. Called with the full list on
+     open and with a subset whenever the filter changes; clearing and refilling one
+     layer is the plugin's own bulk path and is what keeps a filter change from
+     costing a marker-by-marker animation. */
+  function draw_nodes(L, nodes) {
+    cluster_layer.clearLayers();
+
+    var markers = nodes.map(function(node) {
+      var marker = build_marker(L, node);
+      marker.on("click", on_full_map_marker_click);
+      return marker;
+    });
+
+    cluster_layer.addLayers(markers);
+  }
 
   // Built once and kept. Its container is a fixed sibling of .app-layout that no
   // other view overwrites, so re-showing it costs an invalidateSize rather than a
@@ -209,8 +414,12 @@
     dom_elements.body.classList.add("viewing-map");
     container.removeAttribute("hidden");
 
-    if (!full_map) {
+    var first_open = !full_map;
+
+    if (first_open) {
       full_map = build_map(L, container, {}).setView(FALLBACK_CENTRE, FALLBACK_ZOOM);
+      cluster_layer = build_cluster_layer(L);
+      full_map.addLayer(cluster_layer);
     } else {
       /* Leaflet keeps a map's size on a resize listener of its own, and that
          listener is the reason this is the only re-measure written by hand: a
@@ -221,6 +430,24 @@
          container, which is itself a layout-flushing read, so doing it twice only
          costs a second one. */
       full_map.invalidateSize();
+    }
+
+    try {
+      var payload = await fetch_map_nodes();
+      all_nodes = payload.nodes;
+    } catch (error) {
+      console.error("Map nodes failed to load:", error);
+      all_nodes = [];
+    }
+
+    draw_nodes(L, all_nodes);
+
+    /* Fit the view to the mesh, once, and let the plugin say where the mesh is.
+       Only on first open: a reader who zoomed into their street, left for a node
+       page and came back would otherwise be thrown back out to the whole state,
+       which is the map forgetting what they were doing. */
+    if (first_open && all_nodes.length) {
+      full_map.fitBounds(cluster_layer.getBounds(), { padding: [24, 24] });
     }
 
     return true;
@@ -313,6 +540,14 @@
     node_map = build_map(L, element, {}).setView(
       [data.latitude, data.longitude], NODE_ZOOM
     );
+
+    /* One marker, and the marker is the way to the rest: clicking it opens the
+       node's details and the OpenStreetMap link in a popup. Leaflet's popup, not
+       a panel of ours -- it anchors to the marker, pans into view, closes on the
+       map click and on Escape, and does all of that on a phone. */
+    build_marker(L, data)
+      .bindPopup(popup_html(data), { maxWidth: 320 })
+      .addTo(node_map);
 
     return true;
   }

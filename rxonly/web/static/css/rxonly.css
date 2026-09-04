@@ -367,6 +367,98 @@ body.viewing-map .app-layout {
   color: var(--color-text-primary);
 }
 
+/* A node. The colour is set per marker from script -- it is the node's own number,
+   see node_colour() in map.js -- so this rule is everything about the circle that
+   is not its colour. `line-height` equals the height so a one-line label centres
+   without flex, and the plugin's `.leaflet-marker-icon` is what positions it. */
+.node-marker {
+  border-radius: 50%;
+  border: 2px solid oklch(0% 0 0 / 0.35);
+  box-shadow: 0 1px 4px oklch(0% 0 0 / 0.35);
+  /* Four characters in 32px of circle. 0.66rem is the largest that fits "MBM0"
+     without clipping the last glyph; anything wider was measured, not guessed. */
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 32px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.node-marker:hover {
+  border-color: var(--color-accent-node);
+}
+
+/* A cluster. The plugin decides what is in it and when it splits; this is only how
+   many it holds. Three sizes, from the theme rather than the plugin's stock greens.
+   `iconSize: null` in map.js is what lets these dimensions come from here. */
+.node-cluster {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background-color: var(--color-bg-surface-alt);
+  color: var(--color-text-primary);
+  border: 3px solid var(--color-accent-node);
+  font-weight: 600;
+  box-shadow: 0 1px 6px oklch(0% 0 0 / 0.4);
+  cursor: pointer;
+}
+
+.node-cluster-small  { width: 36px; height: 36px; font-size: 0.8rem;  margin-left: -18px; margin-top: -18px; }
+.node-cluster-medium { width: 44px; height: 44px; font-size: 0.9rem;  margin-left: -22px; margin-top: -22px; }
+.node-cluster-large  { width: 54px; height: 54px; font-size: 1rem;    margin-left: -27px; margin-top: -27px; }
+
+/* The legs a cluster fans out on at maximum zoom, when several nodes share one
+   point. Leaflet draws them as SVG; the colour is the one property it does not
+   set from an option. */
+.rx-map.leaflet-container .leaflet-cluster-spider-leg {
+  stroke: var(--color-text-muted);
+}
+
+/* The popup on a node's map. Leaflet's white card is a bright square on a dark
+   page, and its text does not know about the theme. Same specificity argument as
+   the controls above. */
+.rx-map.leaflet-container .leaflet-popup-content-wrapper,
+.rx-map.leaflet-container .leaflet-popup-tip {
+  background-color: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  box-shadow: 0 2px 10px oklch(0% 0 0 / 0.45);
+}
+
+.rx-map.leaflet-container .leaflet-popup-close-button {
+  color: var(--color-text-muted);
+}
+
+.node-popup {
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.node-popup th {
+  text-align: left;
+  padding: 0.1rem 0.75rem 0.1rem 0;
+  color: var(--color-text-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.node-popup td {
+  padding: 0.1rem 0;
+  color: var(--color-text-secondary);
+}
+
+.node-popup-link {
+  margin: var(--space-sm) 0 0;
+  font-size: 0.85rem;
+}
+
+.rx-map.leaflet-container .leaflet-popup-content a {
+  color: var(--color-link);
+}
+
 /* Provisional, and the numbers are not yet tuned -- inverting a light tile set is
    the cheap way to a dark map and the tuning is its own step. It is scoped to the
    tile pane alone so that markers, controls and attribution keep their real

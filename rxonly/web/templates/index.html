@@ -36,7 +36,8 @@
          there. Absent when the map is off or when there is no build, which is what
          RxOnly.map.is_available() reads. #}
       {% if map_css_filename and map_js_filename %}data-map-css-url="{{ url_for('static', filename=map_css_filename) }}"
-      data-map-js-url="{{ url_for('static', filename=map_js_filename) }}"{% endif %}
+      data-map-js-url="{{ url_for('static', filename=map_js_filename) }}"
+      data-api-map-nodes-url="{{ url_for('api.get_map_nodes') }}"{% endif %}
       {% if serve_direct_messages %}data-api-dm-url-template="{{ url_for('api.get_direct_message', message_id=0) | replace('0', '__MESSAGE_ID__') }}"
       data-api-dm-conversations-url="{{ url_for('api.get_dm_conversations') }}"{% endif %}>
 
