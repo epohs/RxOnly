@@ -22,8 +22,9 @@ from rxonly.web.routes import api_bp, dashboard_bp
 # cross-origin requests. Two directives can be widened, both by a setting in
 # rxonly/config.py and both spelled in `content_security_policy` below:
 # ALLOW_CLOUDFLARE_BEACON, which is opt-in and off, and SERVE_MAP, which is on and
-# is the whole reason `img-src` can name a host that is not us. Map tiles are the
-# only remote image this app will ever request.
+# is the whole reason `img-src` names anything but us. Map tiles are the only remote
+# image this app will ever request, and `data:` beside them is Leaflet's, for reasons
+# spelled out where it is granted.
 #
 # **`style-src` is `'self'` alone.** It carried `'unsafe-inline'` as inherited from
 # the proxy config this policy was moved out of, kept through that move so that
@@ -103,7 +104,33 @@ def content_security_policy() -> str:
     # asks a single hostname, the a/b/c subdomain rotation of the older tile URLs
     # having been retired. A wildcard here would be permitting a set of origins in
     # order to avoid naming the one that is actually used.
-    img_src = f"'self' {OSM_TILE_ORIGIN}"
+    #
+    # **`data:` is Leaflet's, and it is not decoration.** Leaflet keeps a 1×1
+    # transparent GIF as a data URI and writes it into a tile's `src` in two
+    # places: `_abortLoading`, to stop a tile downloading once it has been panned
+    # out of relevance, and `_removeTile`, which is a documented hack to free the
+    # image's memory on WebKit-powered mobile. Both are writes, both are governed
+    # by `img-src`, and with the directive at `'self'` plus the tile host both are
+    # refused — measured, not assumed: one zoom of a 40-marker map reported 21
+    # `img-src <- data` violations in Safari, and the map kept working while
+    # quietly losing the abort and the memory release. That is the wrong two
+    # things to lose, since they are what the map costs a phone on a slow link,
+    # and this concession is what buys them back.
+    #
+    # It cannot be avoided by pointing Leaflet at a GIF this app serves. The URI is
+    # exported as `L.Util.emptyImageUrl`, but every internal use reads the module's
+    # own binding rather than that property, so assigning to it changes nothing —
+    # checked in the vendored file rather than inferred from the docs. Patching the
+    # vendored source is the only other route and is worse: it would make an
+    # upgrade a merge, and make the recorded SHA-256 in static/vendor/README.md a
+    # lie about the bytes being served.
+    #
+    # What `data:` concedes on `img-src` is images encoded into the page's own
+    # markup. It is not a script vector — that is `script-src`, which stays
+    # `'self'` — and an image is not a request, so nothing can be exfiltrated
+    # through one. It rides on SERVE_MAP so that an install with the map off keeps
+    # the narrow policy it always had.
+    img_src = f"'self' data: {OSM_TILE_ORIGIN}"
 
   return (
     "default-src 'self'; "

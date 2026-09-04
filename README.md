@@ -127,6 +127,7 @@ It’s a low-friction way to surface local mesh-native conversations to a wider 
 - `GET /api/messages/<message_id>` - Single message details
 - `GET /api/direct-messages` - Direct messages received by local node (supports `?peer`, `?limit`, `?newest`, and a cursor)
 - `GET /api/direct-messages/<message_id>` - Single DM details
+- `GET /api/map/nodes` - Every node with a position, for the map (404 when `SERVE_MAP` is off)
 
 Both message endpoints page with an `(rx_time, id)` cursor: `?before_rx_time=&before_id=`
 to walk back, `?after_rx_time=&after_id=` to walk forward. Each response reports the
@@ -140,6 +141,29 @@ page ended on. Sending the id is what makes a walk exact; see `cursor_clause` in
 `rxonly/web/db.py` for the one case where the bare form still can't be.
 
 
+## Mapping
+
+Nodes that report a position are drawn on a map inside the dashboard, rather than
+linked out to a tile site. The map is drawn with [Leaflet](https://leafletjs.com), and
+nodes are grouped with
+[Leaflet.markercluster](https://github.com/Leaflet/Leaflet.markercluster), so a few
+hundred nodes stay legible on a phone. Both are checked into `rxonly/web/static/vendor/`
+and served by this app, along with their licence texts and a note on where they came
+from; neither is loaded from a CDN. Map tiles come from
+[OpenStreetMap](https://www.openstreetmap.org/copyright), and Leaflet's attribution
+control credits both on the map itself.
+
+Tiles are the one thing this app does not serve for itself, so they are the one
+concession its Content-Security-Policy makes: `img-src` names the tile host, and only
+when the map is on. Setting `SERVE_MAP` to `false` in `rxonly/config.json` turns the
+whole feature off — the icon, the map views and the endpoint behind them — and returns
+the policy to naming no third-party origin at all.
+
+Leaflet is © 2010-2023 Volodymyr Agafonkin and © 2010-2011 CloudMade, under the
+BSD 2-Clause licence. Leaflet.markercluster is © 2012 David Leaver, under the MIT
+licence.
+
+
 ## Helpful commands
 
 - `journalctl -u rxonly-www -f` View the logs output by the Flask/Gunicorn process.
@@ -149,7 +173,7 @@ page ended on. Sending the id is what makes a walk exact; see `cursor_clause` in
 
 ## To-Do
 
-1. Add mapping (Probably later).
+1. ~~Add mapping~~ (in progress).
 
 
 Licensed under the GNU AGPL-3.0

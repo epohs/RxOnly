@@ -26,6 +26,17 @@ MANIFEST_PATH = STATIC_DIR / "asset-manifest.json"
 CSS_KEY = "css"
 JS_KEY = "js"
 
+# The vendored map libraries, built as one bundle each and kept out of the two keys
+# above on purpose. Everything named by `css`/`js` is downloaded by every visitor on
+# every first load; these two are fetched by the first reader who opens a map and by
+# nobody else, which is most of the reason they are a separate bundle at all. See
+# `build_map_css` / `build_map_js` in scripts/build_assets.py, and the loader in
+# static/js/rxonly.js that asks for them.
+MAP_CSS_KEY = "map_css"
+MAP_JS_KEY = "map_js"
+
+MANIFEST_KEYS = (CSS_KEY, JS_KEY, MAP_CSS_KEY, MAP_JS_KEY)
+
 # What a built filename looks like, and the reason one can be cached forever.
 #
 # `build_assets.py` names its output `rxonly-<hash>.min.css` / `.js`, where the hash
@@ -39,7 +50,14 @@ JS_KEY = "js"
 # shape being matched is the one `build_assets.py` writes — this file is already the
 # contract between the two, and a pattern that drifts from `content_hash()` would
 # silently stop recognising a build product rather than fail.
-HASHED_ASSET = re.compile(r"/rxonly-[0-9A-F]{8}\.min\.(?:css|js)$")
+#
+# Two prefixes now: `rxonly-` for what this project writes and `map-` for the bundled
+# map libraries. The prefix carries no meaning to this predicate — what makes either
+# name cacheable forever is the eight hex characters in the middle, which are a hash
+# of the bytes the file holds. It is spelled as an alternation rather than widened to
+# `[a-z.]+-` so that a file arriving in these directories under some other name has
+# to be thought about before it is promised a year in a cache.
+HASHED_ASSET = re.compile(r"/(?:rxonly|map)-[0-9A-F]{8}\.min\.(?:css|js)$")
 
 
 def is_hashed_asset(path: str) -> bool:
@@ -52,11 +70,25 @@ _cache: Optional[dict[str, str]] = None
 
 
 
-def write_manifest(css_filename: str, js_filename: str) -> None:
-  """Record the current build's asset paths, relative to the static directory."""
+def write_manifest(
+  css_filename: str,
+  js_filename: str,
+  map_css_filename: str,
+  map_js_filename: str,
+) -> None:
+  """Record the current build's asset paths, relative to the static directory.
+
+  All four in one write, because a manifest naming a stylesheet from one build and a
+  bundle from another is the one state this file exists to make unreachable.
+  """
   MANIFEST_PATH.write_text(
     json.dumps(
-      {CSS_KEY: f"css/{css_filename}", JS_KEY: f"js/{js_filename}"},
+      {
+        CSS_KEY: f"css/{css_filename}",
+        JS_KEY: f"js/{js_filename}",
+        MAP_CSS_KEY: f"css/{map_css_filename}",
+        MAP_JS_KEY: f"js/{map_js_filename}",
+      },
       indent=2,
     ) + "\n",
     encoding="utf-8",
@@ -92,7 +124,7 @@ def read_manifest() -> dict[str, str]:
 
   _cache = {
     key: value for key, value in values.items()
-    if key in (CSS_KEY, JS_KEY) and isinstance(value, str)
+    if key in MANIFEST_KEYS and isinstance(value, str)
   }
 
   return _cache

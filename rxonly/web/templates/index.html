@@ -31,6 +31,12 @@
          go stale. #}
       {% if local_node %}data-local-node-id="{{ local_node.node_id }}"{% endif %}
       data-api-message-url-template="{{ url_for('api.get_message', message_id=0) | replace('0', '__MESSAGE_ID__') }}"
+      {# The map libraries are fetched by hand the first time a reader opens a map,
+         so their URLs have to reach JavaScript somehow and url_for does not exist
+         there. Absent when the map is off or when there is no build, which is what
+         RxOnly.map.is_available() reads. #}
+      {% if map_css_filename and map_js_filename %}data-map-css-url="{{ url_for('static', filename=map_css_filename) }}"
+      data-map-js-url="{{ url_for('static', filename=map_js_filename) }}"{% endif %}
       {% if serve_direct_messages %}data-api-dm-url-template="{{ url_for('api.get_direct_message', message_id=0) | replace('0', '__MESSAGE_ID__') }}"
       data-api-dm-conversations-url="{{ url_for('api.get_dm_conversations') }}"{% endif %}>
 
@@ -146,6 +152,7 @@
   <script src="{{ url_for('static', filename='js/rxonly.js') }}"></script>
   <script src="{{ url_for('static', filename='js/messages.js') }}"></script>
   <script src="{{ url_for('static', filename='js/nodes.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/map.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views.js') }}"></script>
   {% else %}
   <script src="{{ url_for('static', filename=js_filename) }}"></script>

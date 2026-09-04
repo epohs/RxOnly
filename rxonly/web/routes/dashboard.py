@@ -6,7 +6,9 @@ from typing import Any, Optional
 from flask import Blueprint, Response, render_template, send_from_directory
 
 from rxonly.config import Config
-from rxonly.web.assets import CSS_KEY, JS_KEY, STATIC_DIR, read_manifest
+from rxonly.web.assets import (
+  CSS_KEY, JS_KEY, MAP_CSS_KEY, MAP_JS_KEY, STATIC_DIR, read_manifest,
+)
 from rxonly.web.db import (
   channel_message_counts,
   direct_message_counts,
@@ -192,6 +194,15 @@ def index() -> str:
   css_filename: Optional[str] = manifest.get(CSS_KEY)
   js_filename: Optional[str] = manifest.get(JS_KEY)
 
+  # The map bundle's two names, handed to the page rather than fetched by it, because
+  # the loader in map.js builds a <link> and a <script> at runtime and JavaScript
+  # cannot call url_for. Absent when there is no build: the template then emits no
+  # attributes, and `RxOnly.map.is_available()` answers false rather than the loader
+  # requesting a filename it guessed.
+  serve_map: bool = Config.get("SERVE_MAP", True)
+  map_css_filename: Optional[str] = manifest.get(MAP_CSS_KEY) if serve_map else None
+  map_js_filename: Optional[str] = manifest.get(MAP_JS_KEY) if serve_map else None
+
   device_name: str = format_device_name(local_node)
 
   return render_template(
@@ -209,4 +220,7 @@ def index() -> str:
     debug=Config.get("DEBUG", False),
     css_filename=css_filename,
     js_filename=js_filename,
+    serve_map=serve_map,
+    map_css_filename=map_css_filename,
+    map_js_filename=map_js_filename,
   )
