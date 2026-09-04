@@ -413,9 +413,19 @@
           on_change();
         });
 
+        /* Two events, two jobs. `input` fires for every pixel of a drag and only
+           moves the readout, which is free. `change` fires once when the thumb is
+           released and is what redraws: a redraw is 175 markers rebuilt into the
+           cluster layer, and doing that per pixel is exactly the kind of work a
+           phone against the pi would feel. Keyboard steps fire both, so arrow keys
+           still redraw on each step, which is one marker set per keypress. */
         L.DomEvent.on(hops_input, "input", function() {
           filter.hops = parseInt(hops_input.value, 10) || 0;
           render_hops();
+        });
+
+        L.DomEvent.on(hops_input, "change", function() {
+          filter.hops = parseInt(hops_input.value, 10) || 0;
           on_change();
         });
 
@@ -670,7 +680,6 @@
     leave_full_map();
     leave_node_map();
 
-    app_state.previous_view = app_state.current_view;
     // Deliberately not "node": the slow poll repopulates node detail into
     // .main-content whenever the current view is that, which here would tear the
     // map out from under itself every twenty seconds.
