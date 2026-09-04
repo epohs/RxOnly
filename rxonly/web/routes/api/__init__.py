@@ -58,3 +58,4 @@ from rxonly.web.routes.api import messages
 from rxonly.web.routes.api import channels
 from rxonly.web.routes.api import direct_messages
 from rxonly.web.routes.api import stats
+from rxonly.web.routes.api import map_nodes

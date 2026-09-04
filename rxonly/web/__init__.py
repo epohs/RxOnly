@@ -18,10 +18,12 @@ from rxonly.web.routes import api_bp, dashboard_bp
 # of it, and this is the layer that cannot be deployed around.
 #
 # Every directive here is one this app already satisfies: it serves its own CSS
-# and JS from its own static directory, loads no fonts, no CDN and no remote
-# images, and makes no cross-origin requests. The single exception is opt-in, off
-# by default, and named in one place — see `content_security_policy` below and
-# ALLOW_CLOUDFLARE_BEACON in rxonly/config.py.
+# and JS from its own static directory, loads no fonts and no CDN, and makes no
+# cross-origin requests. Two directives can be widened, both by a setting in
+# rxonly/config.py and both spelled in `content_security_policy` below:
+# ALLOW_CLOUDFLARE_BEACON, which is opt-in and off, and SERVE_MAP, which is on and
+# is the whole reason `img-src` can name a host that is not us. Map tiles are the
+# only remote image this app will ever request.
 #
 # **`style-src` is `'self'` alone.** It carried `'unsafe-inline'` as inherited from
 # the proxy config this policy was moved out of, kept through that move so that
@@ -59,13 +61,21 @@ from rxonly.web.routes import api_bp, dashboard_bp
 # to spell it, and a hostname buried in an f-string is a hostname nobody audits.
 CLOUDFLARE_BEACON_ORIGIN = "https://static.cloudflareinsights.com"
 
+# The other origin, and the only one this policy names unless somebody turns it
+# off. Tiles are images of the world and there is no serving them from a Pi, so a
+# map is exactly a concession on `img-src` and this is the host it is made to. See
+# SERVE_MAP in rxonly/config.py for what it trades; the hostname is a constant here
+# for the same reason the one above is, which is that a hostname buried in an
+# f-string is a hostname nobody audits.
+OSM_TILE_ORIGIN = "https://tile.openstreetmap.org"
+
 
 def content_security_policy() -> str:
-  """The policy for this process, which depends on one setting and nothing else.
+  """The policy for this process, which depends on two settings and nothing else.
 
-  A function rather than the constant this was, because `script-src` now has two
-  possible values and Config is not loaded at import time. Built once in
-  `create_app` and closed over — the answer cannot change while the process runs,
+  A function rather than the constant this was, because `script-src` and `img-src`
+  each have two possible values and Config is not loaded at import time. Built once
+  in `create_app` and closed over — the answer cannot change while the process runs,
   so a per-request rebuild would be work done 200 times a minute to get the same
   string back.
 
@@ -81,9 +91,23 @@ def content_security_policy() -> str:
     # nobody checks is the one that turns out to be unnecessary.
     script_src = f"'self' {CLOUDFLARE_BEACON_ORIGIN}"
 
+  img_src = "'self'"
+  if Config.get("SERVE_MAP", True):
+    # img-src only, and that is the whole of what a map costs this policy.
+    # Leaflet and its clustering plugin ship from this app's own /static, and the
+    # tiles themselves arrive as plain `<img>` elements that the map creates as it
+    # pans — not through fetch or XHR — so `default-src 'self'` is untouched and
+    # no `connect-src` is owed.
+    #
+    # One exact host rather than `*.openstreetmap.org`, because current Leaflet
+    # asks a single hostname, the a/b/c subdomain rotation of the older tile URLs
+    # having been retired. A wildcard here would be permitting a set of origins in
+    # order to avoid naming the one that is actually used.
+    img_src = f"'self' {OSM_TILE_ORIGIN}"
+
   return (
     "default-src 'self'; "
-    "img-src 'self'; "
+    f"img-src {img_src}; "
     f"script-src {script_src}; "
     "style-src 'self'; "
     "object-src 'none'; "

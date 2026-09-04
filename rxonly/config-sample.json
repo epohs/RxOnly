@@ -4,6 +4,7 @@
 
     "SERVE_DIRECT_MESSAGES": false,
     "LIST_UNNAMED_NODES": false,
+    "SERVE_MAP": true,
 
     "ALLOW_CLOUDFLARE_BEACON": false
 }

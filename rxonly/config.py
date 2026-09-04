@@ -39,9 +39,9 @@ SHARED_CONFIG = {
 # links to that node's page. Off by default because a nameless node is usually a
 # beacon or a tracker rather than something a reader was looking for.
 #
-# ALLOW_CLOUDFLARE_BEACON is the only setting on this surface that loosens a
-# security header rather than choosing what to show, so it states its trade here
-# rather than at the place it is read.
+# ALLOW_CLOUDFLARE_BEACON and SERVE_MAP are the two settings on this surface that
+# loosen a security header rather than choosing what to show, so they state their
+# trades here rather than at the places they are read.
 #
 # A site proxied through Cloudflare with Web Analytics enabled has
 # `<script src="https://static.cloudflareinsights.com/beacon.min.js">` injected
@@ -58,9 +58,24 @@ SHARED_CONFIG = {
 # not decided otherwise for their own install. Turning the injection off in the
 # Cloudflare dashboard instead is the other honest answer and costs a directive
 # nothing — prefer it if the numbers are not being read.
+# SERVE_MAP concedes the image half of the same directive, and concedes it by
+# default. Leaflet and its clustering plugin are served from this app's own static
+# directory like everything else, but map tiles cannot be: they are a few hundred
+# thousand images of the world, fetched from tile.openstreetmap.org by the reader's
+# browser as it pans. So a map *is* that concession, and there is no version of one
+# that is not.
+#
+# On by default where the beacon is off, because these two are not the same kind of
+# thing. The beacon is an injection by a proxy, serving somebody other than the
+# reader, and it collects whether or not anyone wanted it to. Tiles are fetched
+# because a reader opened a map, they are what the reader asked for, and they stop
+# when the map is closed. Off is still a real answer and a supported one: it leaves
+# an install whose policy names no third-party origin at all, and costs it the map
+# icon, both map routes and the endpoint behind them.
 WEB_CONFIG = {
   "SERVE_DIRECT_MESSAGES": False,     # Should the web app expose archived direct messages
   "LIST_UNNAMED_NODES": False,        # Should nodes with no name appear in node lists
+  "SERVE_MAP": True,                  # Should the web app draw nodes on a tiled map
   "ALLOW_CLOUDFLARE_BEACON": False,   # Permit Cloudflare's injected analytics script in CSP
 }
 
