@@ -400,7 +400,9 @@ body.viewing-map .app-layout {
   justify-content: center;
   border-radius: 50%;
   background-color: var(--color-bg-surface-alt);
-  color: var(--color-text-primary);
+  /* Secondary, not primary: primary is the dark teal, and a two-digit count in it
+     on this fill inside an amber ring was there but not readable at a glance. */
+  color: var(--color-text-secondary);
   border: 3px solid var(--color-accent-node);
   font-weight: 600;
   box-shadow: 0 1px 6px oklch(0% 0 0 / 0.4);
@@ -518,15 +520,24 @@ body.viewing-map .app-layout {
   font-weight: 600;
 }
 
-/* Provisional, and the numbers are not yet tuned -- inverting a light tile set is
-   the cheap way to a dark map and the tuning is its own step. It is scoped to the
-   tile pane alone so that markers, controls and attribution keep their real
-   colours; a filter on the container would invert those too. Worth knowing before
-   trusting it: this is a per-tile GPU filter and it is the most expensive thing the
-   map asks a phone to do while panning. */
+/* A dark map out of a light tile set. Inverting the tiles is the cheap route and it
+   is scoped to the tile pane alone, so markers, controls and attribution keep their
+   real colours -- a filter on the container would invert those too.
+
+   Tuned by eye against the live tiles rather than picked. Inversion plus a half-turn
+   of hue puts OSM's yellow roads at hot red and its white land at near-black, which
+   at the first numbers (brightness 0.95, saturate 0.85) read as a wiring diagram.
+   Saturation down to 0.55 turns the roads a quiet pink that still traces; brightness
+   0.8 sits the land closer to --color-bg-app so the map does not glow against the
+   header; contrast 0.95 keeps water and forest apart without the labels blooming.
+
+   Worth knowing before trusting it on a phone: this is a per-tile GPU filter, the
+   most expensive thing the map asks of a device while panning. It has not been
+   measured on the pi's readers yet, and if panning stutters there, this rule is the
+   first thing to remove. */
 @media (prefers-color-scheme: dark) {
   .rx-map.leaflet-container .leaflet-tile-pane {
-    filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9) saturate(0.85);
+    filter: invert(1) hue-rotate(180deg) brightness(0.8) contrast(0.95) saturate(0.55);
   }
 }
 
