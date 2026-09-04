@@ -459,6 +459,65 @@ body.viewing-map .app-layout {
   color: var(--color-link);
 }
 
+/* The filter, bottom right. A circle holding the icon, and a panel that opens
+   beside it. The circle's fill is the page background -- --color-bg-app, as asked
+   for -- so it reads as a hole in the map rather than a card on it, in either
+   theme. Leaflet's control CSS positions .map-filter; everything inside is ours. */
+.map-filter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-sm);
+}
+
+.map-filter-toggle {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid var(--color-bg-surface-alt);
+  background-color: var(--color-bg-app);
+  color: var(--color-text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 1px 6px oklch(0% 0 0 / 0.4);
+  padding: 0;
+  font: inherit;
+}
+
+.map-filter-toggle:hover,
+.map-filter-open .map-filter-toggle {
+  color: var(--color-accent-node);
+  border-color: var(--color-accent-node);
+}
+
+.map-filter-panel {
+  background-color: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-bg-surface-alt);
+  border-radius: 0.5rem;
+  padding: var(--space-sm) var(--space-md);
+  min-width: 13rem;
+  font-size: 0.9rem;
+  box-shadow: 0 2px 10px oklch(0% 0 0 / 0.45);
+}
+
+.map-filter-row {
+  display: block;
+  margin: var(--space-xs) 0;
+}
+
+.map-filter-hops {
+  width: 100%;
+  accent-color: var(--color-accent-node);
+}
+
+.map-filter-hops-value {
+  color: var(--color-text-secondary);
+  font-weight: 600;
+}
+
 /* Provisional, and the numbers are not yet tuned -- inverting a light tile set is
    the cheap way to a dark map and the tuning is its own step. It is scoped to the
    tile pane alone so that markers, controls and attribution keep their real

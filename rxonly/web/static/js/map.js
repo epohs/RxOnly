@@ -290,6 +290,149 @@
 
 
   /* ------------------------------------------
+     The filter
+     ------------------------------------------ */
+
+  // Font Awesome Free 6.7.2 "filter" (solid), CC BY 4.0. The notice is in the
+  // README and on the header icon's markup; this is the same icon set.
+  var FILTER_ICON_PATH = "M3.9 54.9C10.5 40.9 24.5 32 40 32l432 0c15.5 0 29.5 8.9 36.1 " +
+    "22.9s4.6 30.5-5.2 42.5L320 320.9 320 448c0 12.1-6.8 23.2-17.7 28.6s-23.8 4.3-33.5-3l-64-48" +
+    "c-8.1-6-12.8-15.5-12.8-25.6l0-79.1L9 97.3C-.7 85.4-2.8 68.8 3.9 54.9z";
+
+  var MAX_HOPS = 7;
+
+  // What the panel holds. Reset to this on every open of the whole map, on purpose:
+  // a filter left on from last time is a map that is quietly missing nodes with
+  // nothing on screen saying so, and the control is one tap away.
+  function default_filter() {
+    return { online: false, hops: 0 };  // 0 is "All"
+  }
+
+  var filter = default_filter();
+  var online_window_seconds = null;
+
+
+  /* Which of `nodes` the filter lets through. Hops is "this many or fewer", and a
+     node with no hop count is out whenever a number is set: NULL means never
+     measured, not zero, and a never-measured node is not known to be within reach
+     of anything. Only "All" shows it. */
+  function apply_filter(nodes) {
+    return nodes.filter(function(node) {
+      if (filter.online && !node.online) {
+        return false;
+      }
+      if (filter.hops > 0) {
+        if (node.hops_away == null || node.hops_away > filter.hops) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }
+
+
+  function hours_label() {
+    if (!online_window_seconds) {
+      return "Online";
+    }
+    var hours = online_window_seconds / 3600;
+    return "Online (" + (Number.isInteger(hours) ? hours : hours.toFixed(1)) + "h)";
+  }
+
+
+  function svg_icon(path_d, view_box) {
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", view_box);
+    svg.setAttribute("width", "18");
+    svg.setAttribute("height", "18");
+    svg.setAttribute("fill", "currentColor");
+    svg.setAttribute("aria-hidden", "true");
+    var path = document.createElementNS(ns, "path");
+    path.setAttribute("d", path_d);
+    svg.appendChild(path);
+    return svg;
+  }
+
+
+  /* A Leaflet control rather than a div of ours floated over the map. The control
+     system already answers where the corner is, what stacks above what, and -- the
+     part that is easy to get wrong by hand -- that a click, scroll or drag inside
+     the panel is not a click, scroll or drag on the map underneath it. */
+  var FilterControl = null;
+
+  function filter_control_class(L, on_change) {
+    return L.Control.extend({
+      options: { position: "bottomright" },
+
+      onAdd: function() {
+        var root = L.DomUtil.create("div", "map-filter");
+
+        var toggle = L.DomUtil.create("button", "map-filter-toggle", root);
+        toggle.type = "button";
+        toggle.setAttribute("aria-label", "Filter nodes");
+        toggle.setAttribute("aria-expanded", "false");
+        toggle.appendChild(svg_icon(FILTER_ICON_PATH, "0 0 512 512"));
+
+        var panel = L.DomUtil.create("div", "map-filter-panel", root);
+        panel.hidden = true;
+
+        // Online
+        var online_label = L.DomUtil.create("label", "map-filter-row", panel);
+        var online_input = L.DomUtil.create("input", "", online_label);
+        online_input.type = "checkbox";
+        online_input.checked = filter.online;
+        online_label.appendChild(document.createTextNode(" " + hours_label()));
+
+        // Hops
+        var hops_row = L.DomUtil.create("div", "map-filter-row", panel);
+        var hops_label = L.DomUtil.create("label", "", hops_row);
+        hops_label.textContent = "Hops: ";
+        var hops_value = L.DomUtil.create("output", "map-filter-hops-value", hops_label);
+        var hops_input = L.DomUtil.create("input", "map-filter-hops", hops_row);
+        hops_input.type = "range";
+        hops_input.min = "0";
+        hops_input.max = String(MAX_HOPS);
+        hops_input.step = "1";
+        hops_input.value = String(filter.hops);
+        hops_input.setAttribute("aria-label", "Maximum hops");
+
+        function render_hops() {
+          hops_value.textContent = filter.hops === 0 ? "All" : String(filter.hops);
+        }
+        render_hops();
+
+        L.DomEvent.on(toggle, "click", function() {
+          panel.hidden = !panel.hidden;
+          toggle.setAttribute("aria-expanded", panel.hidden ? "false" : "true");
+          root.classList.toggle("map-filter-open", !panel.hidden);
+        });
+
+        L.DomEvent.on(online_input, "change", function() {
+          filter.online = online_input.checked;
+          on_change();
+        });
+
+        L.DomEvent.on(hops_input, "input", function() {
+          filter.hops = parseInt(hops_input.value, 10) || 0;
+          render_hops();
+          on_change();
+        });
+
+        // Nothing that happens inside this box is meant for the map.
+        L.DomEvent.disableClickPropagation(root);
+        L.DomEvent.disableScrollPropagation(root);
+
+        return root;
+      },
+    });
+  }
+
+
+  var filter_control = null;
+
+
+  /* ------------------------------------------
      The whole map
      ------------------------------------------ */
 
@@ -416,10 +559,17 @@
 
     var first_open = !full_map;
 
+    // Every open starts unfiltered; see default_filter. The control is rebuilt so
+    // its inputs show that, rather than the panel remembering what the map forgot.
+    filter = default_filter();
+
     if (first_open) {
       full_map = build_map(L, container, {}).setView(FALLBACK_CENTRE, FALLBACK_ZOOM);
       cluster_layer = build_cluster_layer(L);
       full_map.addLayer(cluster_layer);
+      FilterControl = filter_control_class(L, function() {
+        draw_nodes(L, apply_filter(all_nodes));
+      });
     } else {
       /* Leaflet keeps a map's size on a resize listener of its own, and that
          listener is the reason this is the only re-measure written by hand: a
@@ -435,12 +585,21 @@
     try {
       var payload = await fetch_map_nodes();
       all_nodes = payload.nodes;
+      online_window_seconds = payload.meta.online_window_seconds;
     } catch (error) {
       console.error("Map nodes failed to load:", error);
       all_nodes = [];
     }
 
-    draw_nodes(L, all_nodes);
+    // Rebuilt rather than reset in place, so the label can carry the window the
+    // payload just reported and the inputs start from the defaults above.
+    if (filter_control) {
+      full_map.removeControl(filter_control);
+    }
+    filter_control = new FilterControl();
+    full_map.addControl(filter_control);
+
+    draw_nodes(L, apply_filter(all_nodes));
 
     /* Fit the view to the mesh, once, and let the plugin say where the mesh is.
        Only on first open: a reader who zoomed into their street, left for a node
