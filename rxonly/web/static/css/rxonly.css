@@ -394,7 +394,11 @@ body.viewing-map .app-layout {
 /* A cluster. The plugin decides what is in it and when it splits; this is only how
    many it holds. Three sizes, from the theme rather than the plugin's stock greens.
    `iconSize: null` in map.js is what lets these dimensions come from here. */
-.node-cluster {
+/* Scoped through Leaflet's own class, and it has to be: `.leaflet-marker-icon` sets
+   `display: block`, one class against our one, and the map stylesheet loads after
+   this file -- so a bare `.node-cluster` lost the tie and the count sat in the
+   top-left corner of a circle it half fell out of. Same lesson as the controls. */
+.leaflet-marker-icon.node-cluster {
   display: flex;
   align-items: center;
   justify-content: center;
