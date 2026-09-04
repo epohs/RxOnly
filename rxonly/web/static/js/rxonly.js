@@ -1248,6 +1248,14 @@
 
       link.setAttribute("href", crumb.href);
       link.setAttribute("data-view", crumb.view);
+      /* Where this crumb goes, when its view alone cannot say. `data-view` was
+         enough while every view had one destination and the handler could rebuild
+         it from app_state; a node crumb cannot, because the state it would read is
+         the state the *current* view holds. Optional, so every existing crumb is
+         unchanged. */
+      if (crumb.hash) {
+        link.setAttribute("data-hash", crumb.hash);
+      }
       if (index === app_state.breadcrumbs.length - 1) {
         link.setAttribute("aria-current", "page");
       }

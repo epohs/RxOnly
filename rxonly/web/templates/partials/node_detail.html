@@ -32,7 +32,10 @@
       </tbody>
     </table>
     <p class="node-map-link" hidden>
-      <a href="#" target="_blank" rel="noopener noreferrer" data-field="map-link">View on map</a>
+      {# Was a new tab onto openstreetmap.org, and is now a route inside this app —
+         so no target and no rel, both of which described leaving. views.js sets the
+         href and only unhides this when there is a map to reach. #}
+      <a href="#" data-field="map-link">View on map</a>
     </p>
   </article>
 </template>

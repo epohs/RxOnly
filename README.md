@@ -159,9 +159,14 @@ when the map is on. Setting `SERVE_MAP` to `false` in `rxonly/config.json` turns
 whole feature off — the icon, the map views and the endpoint behind them — and returns
 the policy to naming no third-party origin at all.
 
+The map icon in the header and the filter control on the map are
+[Font Awesome Free](https://fontawesome.com) icons, inlined as SVG rather than loaded
+as a font or a stylesheet. Each carries its licence notice in the markup it ships in.
+
 Leaflet is © 2010-2023 Volodymyr Agafonkin and © 2010-2011 CloudMade, under the
 BSD 2-Clause licence. Leaflet.markercluster is © 2012 David Leaver, under the MIT
-licence.
+licence. Font Awesome Free icons are © 2024 Fonticons, Inc., under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 
 ## Helpful commands

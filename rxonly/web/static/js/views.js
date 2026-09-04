@@ -165,12 +165,18 @@
           detail_heading.textContent = R.format_node_display_name(data);
         }
 
-        // Show map link if both latitude and longitude are present
-        if (data.latitude != null && data.longitude != null) {
+        /* The link now goes to this app's own map rather than out to
+           openstreetmap.org, which is the whole point of having one. It is gated on
+           the map being available as well as on the node having somewhere to be
+           shown: with SERVE_MAP off there are no bundle URLs, `#map/<id>` is a route
+           the router refuses, and offering it would be offering a link to the
+           dashboard. The OSM link is not lost — it moves into the marker's popup,
+           which is where somebody wanting directions will look for it. */
+        if (data.latitude != null && data.longitude != null && R.map.is_available()) {
           var map_link_container = content.querySelector(".node-map-link");
           var map_link = content.querySelector("[data-field='map-link']");
           if (map_link_container && map_link) {
-            map_link.href = "https://www.openstreetmap.org/?mlat=" + data.latitude + "&mlon=" + data.longitude + "#map=9";
+            map_link.href = "#map/" + data.node_id;
             map_link_container.removeAttribute("hidden");
           }
         }
@@ -491,11 +497,11 @@
             }
 
             // Update map link if both latitude and longitude are present
-            if (node.latitude != null && node.longitude != null) {
+            if (node.latitude != null && node.longitude != null && R.map.is_available()) {
               var map_link_container = node_detail.querySelector(".node-map-link");
               var map_link = node_detail.querySelector("[data-field='map-link']");
               if (map_link_container && map_link) {
-                map_link.href = "https://www.openstreetmap.org/?mlat=" + node.latitude + "&mlon=" + node.longitude + "#map=9";
+                map_link.href = "#map/" + node.node_id;
                 map_link_container.removeAttribute("hidden");
               }
             }
@@ -654,6 +660,8 @@
    *   "#dm/!3265cf81"      → One conversation's thread
    *   "#message/2217203483"→ Channel message detail
    *   "#dm/2217203483"     → DM detail
+   *   "#map"               → Every positioned node on one map
+   *   "#map/!3265cf81"     → One node on a map, inside the content panel
    *
    * The "dm" parameter is unambiguous by construction: a node id always carries
    * its "!" prefix — it is stored that way in the archive — and a packet id is
@@ -663,15 +671,31 @@
     // Strip leading "#"
     var path = hash.replace(/^#/, "");
 
+    var parts = path.split("/");
+    var route = parts[0];
+    var param = parts.slice(1).join("/");  // rejoin in case param contains "/"
+
+    /* One place puts the page back, rather than every view remembering to. The
+       whole map hides the breadcrumbs and the two-column layout, and a node map
+       leaves a Leaflet instance attached to a container the next view is about to
+       overwrite, so leaving is real work and doing it here means a route added
+       later cannot forget it. Safe when no map is showing.
+
+       **Above the empty-hash return, not below it.** Below, the one route that
+       every "back to the dashboard" goes through was the one route that never tore
+       the map down — so leaving the map by the breadcrumb or by clearing the hash
+       left `viewing-map` on <body> and the dashboard hidden underneath it. An empty
+       path splits to [""], which is not "map", so it is handled here like any
+       other. */
+    if (route !== "map") {
+      R.map.leave();
+    }
+
     // Empty hash → dashboard
     if (!path) {
       show_home_view();
       return true;
     }
-
-    var parts = path.split("/");
-    var route = parts[0];
-    var param = parts.slice(1).join("/");  // rejoin in case param contains "/"
 
     if (route === "node" && param) {
       var node_url = R.build_node_url(param);
@@ -738,6 +762,19 @@
       return true;
     }
 
+    /* Both map routes answer false rather than throwing when they cannot be shown —
+       the map switched off at the server, the bundle missing, a node with no
+       position, a node that is not there. False is what the router already does
+       with a channel that has no sidebar entry, and the caller sends it to the
+       dashboard. */
+    if (route === "map" && !param) {
+      return await R.map.show_map_view();
+    }
+
+    if (route === "map" && param) {
+      return await R.map.show_node_map_view(param);
+    }
+
     return false;
   }
 
@@ -748,12 +785,21 @@
     if (success && typeof success.then === "function") {
       success.then(function(ok) {
         if (!ok) {
-          // Invalid route — clear hash and go to dashboard
+          // Invalid route — clear hash and go to dashboard.
+          //
+          // R.map.leave() again, because a *map* route that answered false is the
+          // one case route_from_hash skipped: it does not tear down the map when
+          // the route it is about to try is a map, and a `#map/<id>` that turns out
+          // to have no position never replaces what is showing. Without this,
+          // following a bad node-map link from the whole map dropped the dashboard
+          // in behind a map that was still covering it.
+          R.map.leave();
           history.replaceState(null, "", location.pathname);
           show_home_view();
         }
       });
     } else if (!success) {
+      R.map.leave();
       history.replaceState(null, "", location.pathname);
       show_home_view();
     }
@@ -807,6 +853,13 @@
 
     var view = breadcrumb_link.dataset.view;
     event.preventDefault();
+
+    // An explicit destination wins, and is how a crumb that the branches below
+    // cannot rebuild from app_state says where it goes. See render_breadcrumbs.
+    if (breadcrumb_link.dataset.hash) {
+      location.hash = breadcrumb_link.dataset.hash;
+      return;
+    }
 
     if (view === "home") {
       // If already on dashboard and breadcrumbs are sticky, scroll to top

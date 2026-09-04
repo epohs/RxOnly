@@ -40,6 +40,20 @@
 
     /* Status / future use */
     --color-status-muted: oklch(55% 0.02 210);
+
+    /* The map icon in the header. Brighter than the GitHub mark beside it, which is
+       --color-text-muted at 2.17:1 on this band and is meant to stay a footnote.
+
+       These are the values --color-text-primary and --color-text-secondary already
+       hold in this theme, written out rather than aliased: the light block cannot
+       borrow its own equivalents, and a pair that is literal on one side of the
+       boundary and a reference on the other cannot be compared by reading them.
+
+       4.32:1 resting, 10.77:1 hovered, against --color-bg-header. Both clear the
+       3:1 WCAG asks of a graphical control -- which the GitHub mark does not, and
+       is not being changed to, since a quiet footnote is what it is for. */
+    --color-map-icon: oklch(0.578 0.0873 222.49);
+    --color-map-icon-hover: oklch(0.8232 0.059 189.29);
   }
 }
 
@@ -97,6 +111,26 @@
 
     /* Status / future use */
     --color-status-muted: oklch(55% 0.02 210);
+
+    /* The map icon, and the one pair here that is not simply the two text tokens.
+       The dark block borrows --color-text-primary and --color-text-secondary and
+       lands at 4.32:1 and 10.77:1. Borrowing this theme's equivalents gives 2.43:1
+       and 2.75:1 -- both under the 3:1 a graphical control is owed, because those
+       two were chosen to sit on a near-white *page* and this is a filled band.
+
+       So the hues carry across and the lightness does not: 189.29 resting and
+       222.49 hovered, the same two the dark block uses and in the same order,
+       dropped until they clear the floor. 3.31:1 and 5.01:1 on --color-bg-header.
+
+       Chroma lands a hair under the text tokens' -- 0.0915 against 0.0939, 0.081
+       against 0.0873 -- and that is the gamut rather than a preference. Teal at
+       this hue leaves sRGB below about lightness 0.55 at the text token's chroma,
+       the same wall that put --color-accent-node at 0.60 above. These are the most
+       saturated values that reach the target and still convert, which is the test
+       that entry teaches: an out-of-gamut oklch() is one every consumer clips
+       differently. */
+    --color-map-icon: oklch(0.529 0.0915 189.29);
+    --color-map-icon-hover: oklch(0.437 0.081 222.49);
   }
 }
 
@@ -190,6 +224,16 @@ body {
   text-decoration: underline;
 }
 
+/* The header's right-hand end. .device-bar is `justify-content: space-between` over
+   exactly two children -- the name and this -- so a second link is wrapped rather
+   than added beside the first: a third child would space all three across the bar
+   and leave the name adrift. */
+.device-bar-links {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
 .github-link {
   display: flex;
   align-items: center;
@@ -199,6 +243,140 @@ body {
 
 .github-link:hover {
   color: var(--color-text-primary);
+}
+
+/* Deliberately louder than the GitHub mark. That one is a footnote about where the
+   source lives and is fine unread; this is a way into a view, and the only
+   navigation the header carries besides the name itself. Both states are tokens
+   because the two themes need different values to clear the same floor -- the
+   palette blocks carry that arithmetic. */
+.map-link {
+  display: flex;
+  align-items: center;
+  color: var(--color-map-icon);
+  transition: color 0.15s ease;
+}
+
+.map-link:hover {
+  color: var(--color-map-icon-hover);
+}
+
+
+
+/* ============================================
+   Map
+   ============================================ */
+
+/* Two containers, because there are two maps and they want different room.
+
+   #map-view is the whole map, reached from the header icon, and it fills everything
+   under the device bar -- the breadcrumbs and the two-column layout are hidden
+   rather than scrolled past. That is deliberate and is what makes the header the
+   only way out: the device name is still there, still a link home.
+
+   .node-map is one node's map and lives inside .main-content like every other
+   detail view, so the breadcrumbs stay and the trail back to the node still reads.
+
+   Both carry .rx-map, which is what the Leaflet overrides below hang off. Two
+   classes beat Leaflet's own single-class rules on specificity, so this works
+   whichever order the two stylesheets end up in -- and the order is genuinely not
+   fixed, since the map bundle is injected into <head> at runtime. */
+
+/* The page becomes a column of exactly two things: the header at its natural
+   height, and the map taking whatever is left.
+
+   Measured rather than calculated, and that is the point. `calc(100dvh -
+   var(--device-bar-height))` is the obvious spelling and it was wrong by six
+   pixels: the token says 2.5rem and the bar renders at 46px, so the map hung that
+   far below the fold and clipped the bottom of its own attribution -- which is the
+   one thing on a map that is not allowed to be cut off. The token is load-bearing
+   for --chrome-height and the whole two-column layout, so this does not touch it;
+   flex just never asks. */
+body.viewing-map {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh; /* Mobile, where 100vh lies */
+  overflow: hidden;
+}
+
+body.viewing-map .device-bar {
+  flex: 0 0 auto;
+}
+
+/* `min-height: 0` because a flex item's floor is its content, and Leaflet's is a
+   grid of tiles that would happily push this taller than the space it was given. */
+body.viewing-map #map-view {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+body.viewing-map .breadcrumbs,
+body.viewing-map .app-layout {
+  display: none;
+}
+
+/* 100% of .main-content's content box, which has a definite height because
+   .app-layout does. That stops being true on mobile, where .app-layout is
+   `height: auto` and a percentage has nothing to resolve against -- so the mobile
+   block below states the height outright. */
+.node-map {
+  height: 100%;
+  min-height: 18rem;
+}
+
+/* Overriding Leaflet, and every selector below is shaped by one fact: the map
+   stylesheet is injected into <head> at runtime, so it always comes *after* this
+   file and wins every specificity tie. Matching Leaflet's own specificity is
+   therefore not enough, it has to be beaten.
+
+   That was found rather than reasoned. `.rx-map .leaflet-control-attribution`
+   looked like it beat a one-class rule, but Leaflet writes
+   `.leaflet-container .leaflet-control-attribution` — two classes, same as ours,
+   later in the document. The colour applied, because Leaflet sets none; the
+   background did not. Scoping through `.leaflet-container` adds the class that
+   settles it.
+
+   `.rx-map` on its own is listed beside `.rx-map.leaflet-container` for the
+   background, and the pair is not redundant: Leaflet adds `leaflet-container` when
+   it initialises, and the seconds before that are exactly when a container with no
+   tiles in it is on screen. */
+.rx-map,
+.rx-map.leaflet-container {
+  background-color: var(--color-bg-surface);
+  font-family: var(--font-family);
+}
+
+.rx-map.leaflet-container .leaflet-control-attribution {
+  background-color: var(--color-bg-surface);
+  color: var(--color-text-muted);
+}
+
+.rx-map.leaflet-container .leaflet-control-attribution a {
+  color: var(--color-link);
+}
+
+.rx-map.leaflet-container .leaflet-bar a {
+  background-color: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  border-bottom-color: var(--color-bg-surface-alt);
+}
+
+.rx-map.leaflet-container .leaflet-bar a:hover {
+  background-color: var(--color-bg-surface-alt);
+  color: var(--color-text-primary);
+}
+
+/* Provisional, and the numbers are not yet tuned -- inverting a light tile set is
+   the cheap way to a dark map and the tuning is its own step. It is scoped to the
+   tile pane alone so that markers, controls and attribution keep their real
+   colours; a filter on the container would invert those too. Worth knowing before
+   trusting it: this is a per-tile GPU filter and it is the most expensive thing the
+   map asks a phone to do while panning. */
+@media (prefers-color-scheme: dark) {
+  .rx-map.leaflet-container .leaflet-tile-pane {
+    filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9) saturate(0.85);
+  }
 }
 
 
@@ -1199,6 +1377,14 @@ a.message-reply-bar:hover {
   /* When viewing detail content, hide sidebar */
   .app-layout.viewing-detail .sidebar {
     display: none;
+  }
+
+  /* .app-layout is `height: auto` here, so .node-map's `height: 100%` has nothing
+     to resolve against and collapses to its min-height. Stated outright instead:
+     the viewport less the chrome, less .main-content's own top padding. */
+  .node-map {
+    height: calc(100vh - var(--chrome-height) - var(--space-md));
+    height: calc(100dvh - var(--chrome-height) - var(--space-md));
   }
 
   /* Sticky breadcrumb on scroll-up */

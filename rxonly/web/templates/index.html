@@ -42,11 +42,24 @@
 
   <header class="device-bar">
     <h1><a href="{{ url_for('dashboard.index') }}" class="device-bar-home">{{ device_name }}</a></h1>
-    <a href="https://github.com/epohs/RxOnly" target="_blank" rel="noopener noreferrer" class="github-link" aria-label="View on GitHub">
-      <svg viewBox="0 0 16 16" width="20" height="20" fill="currentColor" aria-hidden="true">
-        <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
-      </svg>
-    </a>
+    <div class="device-bar-links">
+      {% if serve_map %}
+      {# Font Awesome Free 6.7.2 "map" (regular). Icons are CC BY 4.0; the notice
+         travels with the markup rather than living only in the README, the same
+         reasoning as the licence banner on the map bundle. #}
+      <a href="#map" class="map-link" aria-label="View nodes on a map">
+        <!--! Font Awesome Free 6.7.2 by @fontawesome - https://fontawesome.com - Icons: CC BY 4.0, Copyright 2024 Fonticons, Inc. -->
+        <svg viewBox="0 0 576 512" width="20" height="18" fill="currentColor" aria-hidden="true">
+          <path d="M565.6 36.2C572.1 40.7 576 48.1 576 56l0 336c0 10-6.2 18.9-15.5 22.4l-168 64c-5.2 2-10.9 2.1-16.1 .3L192.5 417.5l-160 61c-7.4 2.8-15.7 1.8-22.2-2.7S0 463.9 0 456L0 120c0-10 6.1-18.9 15.5-22.4l168-64c5.2-2 10.9-2.1 16.1-.3L383.5 94.5l160-61c7.4-2.8 15.7-1.8 22.2 2.7zM48 136.5l0 284.6 120-45.7 0-284.6L48 136.5zM360 422.7l0-285.4-144-48 0 285.4 144 48zm48-1.5l120-45.7 0-284.6L408 136.5l0 284.6z"/>
+        </svg>
+      </a>
+      {% endif %}
+      <a href="https://github.com/epohs/RxOnly" target="_blank" rel="noopener noreferrer" class="github-link" aria-label="View on GitHub">
+        <svg viewBox="0 0 16 16" width="20" height="20" fill="currentColor" aria-hidden="true">
+          <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
+        </svg>
+      </a>
+    </div>
   </header>
 
   <nav class="breadcrumbs" aria-label="Breadcrumb">
@@ -139,6 +152,14 @@
   </div>
 
   
+  {# The whole-map view. A sibling of .app-layout rather than a child of it: the
+     layout it fills is the one it hides, and nesting the replacement inside the
+     thing being replaced would mean fighting that container's height and padding
+     for every pixel. Empty until a reader asks for it -- map.js builds the Leaflet
+     instance on first open and keeps it. #}
+  {% if serve_map %}<div id="map-view" class="rx-map" hidden></div>{% endif %}
+
+
   {# Template partials for JS cloning #}
   {% include "partials/dashboard_template.html" %}
   {% include "partials/node_detail.html" %}
