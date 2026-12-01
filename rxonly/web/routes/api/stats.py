@@ -163,21 +163,24 @@ def get_stats() -> Response:
       #
       # An outbound DM is excluded on the same grounds as an outbound channel
       # message, and a folded reaction on the same grounds as a folded reaction
-      # in a channel — a thread is the same list code. And because only inbound
-      # rows are asked about, the peer needs no CASE: the collector archives an
-      # inbound DM only when it is addressed to the local node, so the sender
-      # *is* the other end of the thread by construction. A NULL from_node fails
-      # `!= ?` and drops out, which is right — a row with no sender cannot be
-      # attributed to a conversation, let alone be waiting in one.
+      # in a channel — a thread is the same list code. Inbound means addressed to
+      # this device, and then the sender *is* the other end of the thread, so the
+      # peer needs no CASE. `to_node = ?` is not redundant: the collector only
+      # archives DMs addressed to its own device, but the archive outlives the
+      # device, and a previous device's inbound rows would otherwise mark threads
+      # unread that the DM list no longer draws (see `local_dm_scope`). A NULL
+      # from_node fails `!= ?` and drops out, which is right — a row with no
+      # sender cannot be attributed to a conversation, let alone be waiting in one.
       cur.execute(
         f"""
         SELECT d.from_node AS peer, MAX(d.rx_time) AS newest_rx_time
         FROM direct_messages d
         WHERE d.from_node != ?
+          AND d.to_node = ?
           AND {drawn_rows("direct_messages", "d")}
         GROUP BY d.from_node
         """,
-        (local_node_id,),
+        (local_node_id, local_node_id),
       )
       peer_newest_inbound_rx_time = {
         row["peer"]: row["newest_rx_time"]

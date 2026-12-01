@@ -5,7 +5,8 @@ from flask import request, Response
 from rxonly.config import Config
 from rxonly.web.routes.api import api_bp, json_response
 from rxonly.web.db import (
-  cursor_clause, get_db_connection, get_meta, get_meta_int, drawn_rows
+  cursor_clause, get_db_connection, get_meta, get_meta_int, drawn_rows,
+  local_dm_scope,
 )
 
 
@@ -15,14 +16,13 @@ FALLBACK_MAX_DIRECT_MESSAGES = 50
 
 # How a row is narrowed to one conversation: the peer is on it somewhere.
 #
-# mesh-console derives the peer with a CASE against the local node id
-# (_PEER_OF_ROW in its db/queries.py); this is the same fact asked the other way
-# round, and it holds for the same reason that CASE is total — every row in
-# direct_messages involves the local node, so a row that involves the peer at all
-# is a row of the conversation with them. Asking it this way needs no local node
-# id in the filter, which matters here because the message page is also how a
-# shared thread URL resolves, and it should not go blank on an archive that has
-# not yet named its device.
+# On its own this is only right for rows the current device is on, and it is
+# never used on its own: every query here also carries `local_dm_scope`, which
+# drops a previous device's conversations. Together they say "both the peer and
+# this device are on the row". Before that scope existed, a conversation between
+# rx1 and a third node appeared in both of their threads after the swap to Echo
+# Base. The scope is empty on an archive that has named no device, so a shared
+# thread URL still resolves there rather than going blank.
 _CONVERSATION_WITH = "(dm.from_node = ? OR dm.to_node = ?)"
 
 
@@ -74,9 +74,9 @@ def get_direct_messages() -> Response:
 
     # Which conversation this page is of, held apart from where in it the page
     # starts, so the total, the cursor's tie probe and both has_more probes are all
-    # under the restriction the page itself is under.
-    scope_parts: list[str] = []
-    scope_params: list[Any] = []
+    # under the restriction the page itself is under. Only this device's
+    # conversations, whether or not one peer was asked for.
+    scope_parts, scope_params = local_dm_scope(conn, "dm")
 
     if peer:
       scope_parts.append(_CONVERSATION_WITH)
@@ -270,6 +270,11 @@ def get_dm_conversations() -> Response:
       # ever spoken reports NULL, which the client reads as nothing waiting. A
       # row with no from_node fails `!= ?` into the same NULL, which is right —
       # a message with no sender is not one waiting to be read from anybody.
+      #
+      # The peer CASE is only total over rows this device is on, so a previous
+      # device's conversations are scoped out first (see `local_dm_scope`).
+      local_parts, local_params = local_dm_scope(conn, "dm")
+      local_filter = "".join(f" AND {part}" for part in local_parts)
       cur.execute(
         f"""
         SELECT d.peer,
@@ -284,14 +289,14 @@ def get_dm_conversations() -> Response:
                    AS peer,
                  dm.from_node, dm.rx_time
           FROM direct_messages dm
-          WHERE {drawn_rows("direct_messages", "dm")}
+          WHERE {drawn_rows("direct_messages", "dm")}{local_filter}
         ) d
         LEFT JOIN nodes pn ON pn.node_id = d.peer
         WHERE d.peer IS NOT NULL
         GROUP BY d.peer, pn.short_name, pn.long_name
         ORDER BY newest_rx_time DESC, d.peer
         """,
-        (local_node_id, local_node_id),
+        (local_node_id, local_node_id, *local_params),
       )
       conversations = [dict(row) for row in cur.fetchall()]
 
@@ -307,7 +312,11 @@ def get_dm_conversations() -> Response:
 
 @api_bp.route("/direct-messages/<int:message_id>", methods=["GET"])
 def get_direct_message(message_id: int) -> Response:
-  """Return a single direct message by message_id with enriched node names."""
+  """Return a single direct message by message_id with enriched node names.
+
+  A previous device's conversation is not found here either, so the detail page
+  agrees with the threads about which messages the dashboard shows.
+  """
 
   if not Config.get("SERVE_DIRECT_MESSAGES"):
     return json_response({"error": "Direct message not found"}, status=404)
@@ -315,8 +324,10 @@ def get_direct_message(message_id: int) -> Response:
   conn = get_db_connection()
   try:
     cur = conn.cursor()
+    local_parts, local_params = local_dm_scope(conn, "dm")
+    local_filter = "".join(f" AND {part}" for part in local_parts)
     cur.execute(
-      """
+      f"""
       SELECT dm.id, dm.message_id, dm.from_node, dm.text, dm.rx_time,
              dm.snr, dm.rssi, dm.reply_to, dm.via_mqtt, dm.emoji,
              n.long_name AS from_node_long_name,
@@ -328,9 +339,9 @@ def get_direct_message(message_id: int) -> Response:
       LEFT JOIN nodes n ON dm.from_node = n.node_id
       LEFT JOIN direct_messages parent ON dm.reply_to = parent.message_id
       LEFT JOIN nodes pn ON parent.from_node = pn.node_id
-      WHERE dm.message_id = ?
+      WHERE dm.message_id = ?{local_filter}
       """,
-      (message_id,),
+      (message_id, *local_params),
     )
     row = cur.fetchone()
   finally:

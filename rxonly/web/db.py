@@ -232,6 +232,30 @@ def channel_message_counts(cur: sqlite3.Cursor) -> list[dict[str, Any]]:
   return [dict(row) for row in cur.fetchall()]
 
 
+def local_dm_scope(
+  conn: sqlite3.Connection, alias: str
+) -> tuple[list[str], list[Any]]:
+  """Restrict direct_messages to the rows the archive's current device is on.
+
+  The collector only ever archives DMs its own device sent or was sent, so every
+  row involved *the local node at the time*. The archive outlives the device: after
+  a swap (rx1 → Echo Base, 2026-12-01) the old device's conversations are still in
+  the table, and one between the old device and a third node involves neither end
+  of anything the current device can be said to have. Unrestricted, that row was
+  threaded as a conversation with whichever of its ends was not the local node —
+  both of them, depending on which query asked.
+
+  Returned as fragments, like a scope in direct_messages.py, so callers can add it
+  to every query that has to agree (a page, its total and both has_more probes).
+  Empty when the archive has named no device: there is then nothing to restrict
+  against, and a shared thread URL should still resolve rather than go blank.
+  """
+  local_node_id: Optional[str] = get_meta(conn, "local_node_id")
+  if not local_node_id:
+    return [], []
+  return [f"? IN ({alias}.from_node, {alias}.to_node)"], [local_node_id]
+
+
 def direct_message_counts(cur: sqlite3.Cursor) -> tuple[int, int]:
   """`(held, drawn)` — how many direct messages the archive has, and how many list.
 
@@ -254,12 +278,18 @@ def direct_message_counts(cur: sqlite3.Cursor) -> tuple[int, int]:
   cur.execute("SELECT COUNT(*) AS count FROM direct_messages")
   held: int = cur.fetchone()["count"]
 
+  # The drawn figure also leaves out a previous device's conversations, because
+  # the DM list does — see `local_dm_scope`. The held figure keeps them: they
+  # still count against MAX_DIRECT_MESSAGES.
+  local_parts, local_params = local_dm_scope(cur.connection, "d")
+  local_filter = "".join(f" AND {part}" for part in local_parts)
   cur.execute(
     f"""
     SELECT COUNT(*) AS count
     FROM direct_messages d
-    WHERE {drawn_rows("direct_messages", "d")}
-    """
+    WHERE {drawn_rows("direct_messages", "d")}{local_filter}
+    """,
+    local_params,
   )
   drawn: int = cur.fetchone()["count"]
 
